@@ -1,24 +1,44 @@
-from machine import lightsleep, ADC, Pin
-from time import sleep_ms, ticks_ms, ticks_diff
+import gc
 import sys
-import rp2
+from machine import ADC, Pin, deepsleep, reset_cause
+from time import sleep_ms, ticks_diff, ticks_ms
 import ntptime
-import os
+import rp2
 
 import configuration
-import wifi
-import sensor
-import mail
-import led
 import homeassistant
+import led
+import mail
+import sensor
+import wifi
 
-config = configuration.get()
+SLEEP_INTERVAL_MS = 10 * 60 * 1000
+
+
+def getVoltage():
+    Pin(25, Pin.OUT, value=1)
+    try:
+        adc = ADC(Pin(29))
+        sleep_ms(10)
+
+        total = 0
+        for _ in range(4):
+            total += adc.read_u16()
+        read = total / 4
+        voltage = read * 3.0 * (3.3 / 65535)
+        print("ADC:", read, "/", voltage, "V")
+
+        return voltage
+    finally:
+        if hasattr(Pin, "ALT"):
+            Pin(29).init(mode=Pin.ALT, pull=Pin.PULL_DOWN, alt=7)
+
 
 def checkButton():
     led.blink(100, 100, 2)
-    
+
     led.on()
-    for i in range(10):
+    for _ in range(10):
         if rp2.bootsel_button() == 1:
             print("bootsel pressed => system halt")
             led.off()
@@ -26,63 +46,98 @@ def checkButton():
         sleep_ms(500)
     led.off()
 
-def executeCycle(sleepInterval):
-#    bsize, _, total, free = os.statvfs("/")[:4]
-#
-#    print(f"Gesamt: {bsize * total / 1024:.1f} kB")
-#    print(f"Frei:   {bsize * free / 1024:.1f} kB")
-#    print(f"Belegt: {(bsize * (total - free)) / 1024:.1f} kB")
-#    
-#    return 0
-    
-    
-    
+
+def syncTime(retries=2):
+    try:
+        ntptime.timeout = 3
+    except Exception:
+        pass
+    for attempt in range(retries):
+        try:
+            ntptime.settime()
+            return True
+        except Exception as e:
+            print("NTP sync failed:", e)
+            if attempt < retries - 1:
+                sleep_ms(500)
+    return False
+
+
+def executeCycle(sleepInterval=SLEEP_INTERVAL_MS):
     t0 = ticks_ms()
-    
+
     voltage = getVoltage()
-    
-    wifi.connect(config["wifi"]["ssid"], config["wifi"]["password"])
-    sleep_ms(100)
-    
-    # set rtc to now (utc)
-    ntptime.settime()
-    
-    distance = sensor.getDistance()
-    
-    # send mails
-    led.on()
-    mail.sendAliveMail()
-    if distance < 5:
-        mail.sendWaterLevelMail(voltage, distance)
-    else:
-        print("Skip water level mail")
-    led.off()
-    
-    led.on()
-    homeassistant.sendStates(distance, voltage)
-    led.off()
-    
-    wifi.disconnect()
-    sleep_ms(100)
-    
-    sleepInterval -= ticks_diff(ticks_ms(), t0)
-    #sleep_ms(sleepInterval)
-    lightsleep(sleepInterval)
-
-def getVoltage():
-    # GPIO Pin 29 is connected to VSYS
-    adc = ADC(Pin(29))
-    sleep_ms(100)
-
-    read = adc.read_u16()
-    voltage = read * 3.0 * (3.3 / pow(2, 16)) # read * resistor_divider * conversion_factor
-    print('ADC:', read, '/', voltage, 'V')
-    
-    return voltage
-
-
-
-while True:
     checkButton()
-    #executeCycle(3600000) # 60 minutes
-    executeCycle(600000) # 10 minutes
+
+    try:
+        try:
+            config = configuration.load()
+        except (OSError, ValueError) as e:
+            print("Could not load config:", e)
+            led.blink(100, 100, 5)
+            return
+
+        distance = sensor.getDistance()
+
+        wifi_cfg = configuration.get_section(config, "wifi", ("ssid", "password"))
+        if wifi.connect(wifi_cfg["ssid"], wifi_cfg["password"]):
+            sleep_ms(100)
+            ntp_ok = syncTime(retries=2)
+
+            led.on()
+            try:
+                if distance is not None and distance < 5:
+                    mail.sendWaterLevelMail(config, voltage, distance, ntp_ok=ntp_ok)
+                elif distance is None:
+                    mail.sendSensorErrorMail(config, voltage, ntp_ok=ntp_ok)
+                else:
+                    print("Skip water level mail")
+            except Exception as e:
+                print("Alert mail error:", e)
+            finally:
+                led.off()
+
+            led.on()
+            try:
+                homeassistant.sendStates(
+                    config,
+                    distance,
+                    voltage,
+                    free_mem_bytes=gc.mem_free(),
+                    reset_cause=reset_cause(),
+                    ntp_ok=ntp_ok,
+                )
+            except Exception as e:
+                print("Home Assistant error:", e)
+            finally:
+                led.off()
+
+            led.on()
+            try:
+                if ntp_ok:
+                    mail.sendAliveMail(config)
+                else:
+                    print("Skip alive mail (NTP sync failed)")
+            except Exception as e:
+                print("Alive mail error:", e)
+            finally:
+                led.off()
+        else:
+            print("Skip network tasks (Wi-Fi not connected)")
+    except Exception as e:
+        print("Cycle error:", e)
+    finally:
+        led.off()
+        wifi.disconnect()
+        gc.collect()
+        remaining_ms = max(1000, sleepInterval - ticks_diff(ticks_ms(), t0))
+        deepsleep(remaining_ms)
+
+
+def run(sleepInterval=SLEEP_INTERVAL_MS):
+    while True:
+        executeCycle(sleepInterval)
+
+
+if __name__ == "__main__":
+    run()

@@ -1,33 +1,43 @@
-from machine import Pin
 from time import sleep_ms
 
-_led = None
+from machine import Pin
 
 
-def _get_led():
-    global _led
-    if _led is None:
-        _led = Pin("LED", Pin.OUT)
-    return _led
+class StatusLed:
+    PIN_NAME = "LED"
 
+    def __init__(self, pin_name=PIN_NAME):
+        self._pin_name = pin_name
+        self._pin = None
 
-def blink(offInterval=500, onInterval=500, count=2):
-    for _ in range(count):
-        on()
-        sleep_ms(onInterval)
-        off()
-        sleep_ms(offInterval)
+    def _ensure_pin(self):
+        if self._pin is None:
+            self._pin = Pin(self._pin_name, Pin.OUT)
+        return self._pin
 
+    def on(self):
+        try:
+            self._ensure_pin().on()
+        except Exception as exc:
+            print("LED on error:", exc)
 
-def off():
-    try:
-        _get_led().off()
-    except Exception as e:
-        print("LED off error:", e)
+    def off(self):
+        try:
+            self._ensure_pin().off()
+        except Exception as exc:
+            print("LED off error:", exc)
 
+    def blink(self, off_ms=500, on_ms=500, count=2):
+        for _ in range(count):
+            self.on()
+            sleep_ms(on_ms)
+            self.off()
+            sleep_ms(off_ms)
 
-def on():
-    try:
-        _get_led().on()
-    except Exception as e:
-        print("LED on error:", e)
+    def __enter__(self):
+        self.on()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.off()
+        return False

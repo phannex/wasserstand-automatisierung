@@ -1,4 +1,5 @@
 {
+  "language": "de",
   "wifi": {
     "ssid": "YOUR_WIFI_SSID",
     "password": "YOUR_WIFI_PASSWORD"
@@ -16,5 +17,19 @@
   "homeassistant": {
     "url": "http://homeassistant.local:8123/api/",
     "token": "YOUR_HOME_ASSISTANT_LONG_LIVED_ACCESS_TOKEN"
+  },
+  "features": {
+    "led": true,
+    "bootsel_check": true,
+    "voltage": true,
+    "distance": true,
+    "ntp": true,
+    "homeassistant": true,
+    "diagnostics": true,
+    "mail": true,
+    "water_level_mail": true,
+    "sensor_error_mail": true,
+    "alive_mail": true,
+    "deepsleep": true
   }
 }

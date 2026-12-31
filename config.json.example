@@ -1,0 +1,20 @@
+{
+  "wifi": {
+    "ssid": "YOUR_WIFI_SSID",
+    "password": "YOUR_WIFI_PASSWORD"
+  },
+  "mail": {
+    "server": "smtp.example.com",
+    "port": 465,
+    "ssl": true,
+    "username": "user@example.com",
+    "password": "YOUR_SMTP_PASSWORD",
+    "recipient": "recipient@example.com",
+    "sender": "pico@example.com",
+    "ca_cert": ""
+  },
+  "homeassistant": {
+    "url": "http://homeassistant.local:8123/api/",
+    "token": "YOUR_HOME_ASSISTANT_LONG_LIVED_ACCESS_TOKEN"
+  }
+}

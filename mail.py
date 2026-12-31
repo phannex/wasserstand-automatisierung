@@ -18,7 +18,49 @@ _MONTHS = (
     "Nov",
     "Dec",
 )
-DATE_UNKNOWN_TEXT = "unbekannt (NTP fehlgeschlagen)"
+
+_TEMPLATES = {
+    "de": {
+        "date_unknown": "unbekannt (NTP fehlgeschlagen)",
+        "disabled": "deaktiviert",
+        "water_subject": "Klimaanlage: Der Wasserstand erreicht einen kritischen Punkt",
+        "water_body": (
+            "\nAktueller Abstand: {distance} cm\n"
+            "Datum: {date}\n"
+            "Spannung: {voltage}\n"
+            "        "
+        ),
+        "sensor_subject": "Klimaanlage: Sensorfehler - Abstandsmessung fehlgeschlagen",
+        "sensor_body": (
+            "\nDer Ultraschallsensor hat keinen gültigen Abstand gemessen.\n"
+            "Mögliche Ursache: Sensor defekt oder Wasserstand im Nahbereich / Überlauf.\n"
+            "Datum: {date}\n"
+            "Spannung: {voltage}\n"
+            "        "
+        ),
+        "alive_subject": "Klimaanlage: Still Alive",
+        "alive_body": "Der Raspberry Pi Pico W funktioniert noch",
+    },
+    "en": {
+        "date_unknown": "unknown (NTP failed)",
+        "disabled": "disabled",
+        "water_subject": "Air conditioner: Water level reached a critical point",
+        "water_body": (
+            "\nCurrent distance: {distance} cm\n"
+            "Date: {date}\n"
+            "Voltage: {voltage}\n"
+        ),
+        "sensor_subject": "Air conditioner: Sensor error - distance measurement failed",
+        "sensor_body": (
+            "\nThe ultrasonic sensor did not return a valid distance reading.\n"
+            "Possible cause: sensor fault or water level inside the blind zone / overflow.\n"
+            "Date: {date}\n"
+            "Voltage: {voltage}\n"
+        ),
+        "alive_subject": "Air conditioner: Still Alive",
+        "alive_body": "The Raspberry Pi Pico W is still running",
+    },
+}
 
 
 def _format_date(dt):
@@ -26,6 +68,18 @@ def _format_date(dt):
         f"{_DAYS[dt[3]]}, {dt[2]:02d} {_MONTHS[dt[1] - 1]} {dt[0]} "
         f"{dt[4]:02d}:{dt[5]:02d}:{dt[6]:02d} +0000"
     )
+
+
+def _format_body_date(ntp_ok, template):
+    if ntp_ok is True:
+        return _format_date(RTC().datetime())
+    if ntp_ok is False:
+        return template["date_unknown"]
+    return template["disabled"]
+
+
+def _format_voltage(voltage, template):
+    return f"{voltage} V" if voltage is not None else template["disabled"]
 
 
 def _extract_address(addr):
@@ -36,11 +90,10 @@ def _extract_address(addr):
     return addr.strip()
 
 
-def send_mail(config, subject, message, ntp_ok=True):
+def send_mail(mail_cfg, subject, message, ntp_ok=True):
     print("Sending mail ...")
 
     try:
-        mail_cfg = configuration.parse_mail_config(config)
         current_dt = RTC().datetime()
         with umail.SMTP(
             mail_cfg.server,
@@ -63,7 +116,7 @@ def send_mail(config, subject, message, ntp_ok=True):
             smtp.write(f"From: {mail_cfg.sender}\r\n")
             smtp.write(f"To: {to_header}\r\n")
             smtp.write(f"Subject: {subject}\r\n")
-            if ntp_ok:
+            if ntp_ok is True:
                 smtp.write(f"Date: {_format_date(current_dt)}\r\n")
             smtp.write("MIME-Version: 1.0\r\n")
             smtp.write("Content-Type: text/plain; charset=utf-8\r\n")
@@ -83,38 +136,56 @@ def send_mail(config, subject, message, ntp_ok=True):
         return False
 
 
-def send_water_level_mail(config, voltage=0.0, distance=0, ntp_ok=True):
-    date_str = _format_date(RTC().datetime()) if ntp_ok else DATE_UNKNOWN_TEXT
+def send_water_level_mail(
+    mail_cfg,
+    voltage=None,
+    distance=0,
+    ntp_ok=True,
+    language=configuration.DEFAULT_LANGUAGE,
+):
+    template = _TEMPLATES[language]
+    date_str = _format_body_date(ntp_ok, template)
+    voltage_str = _format_voltage(voltage, template)
 
     return send_mail(
-        config,
-        "Klimaanlage: Der Wasserstand erreicht einen kritischen Punkt",
-        f"""
-Aktueller Abstand: {distance} cm
-Datum: {date_str}
-Spannung: {voltage} V
-        """,
+        mail_cfg,
+        template["water_subject"],
+        template["water_body"].format(
+            distance=distance,
+            date=date_str,
+            voltage=voltage_str,
+        ),
         ntp_ok=ntp_ok,
     )
 
 
-def send_sensor_error_mail(config, voltage=0.0, ntp_ok=True):
-    date_str = _format_date(RTC().datetime()) if ntp_ok else DATE_UNKNOWN_TEXT
+def send_sensor_error_mail(
+    mail_cfg,
+    voltage=None,
+    ntp_ok=True,
+    language=configuration.DEFAULT_LANGUAGE,
+):
+    template = _TEMPLATES[language]
+    date_str = _format_body_date(ntp_ok, template)
+    voltage_str = _format_voltage(voltage, template)
 
     return send_mail(
-        config,
-        "Klimaanlage: Sensorfehler - Abstandsmessung fehlgeschlagen",
-        f"""
-Der Ultraschallsensor hat keinen gültigen Abstand gemessen.
-Mögliche Ursache: Sensor defekt oder Wasserstand im Nahbereich / Überlauf.
-Datum: {date_str}
-Spannung: {voltage} V
-        """,
+        mail_cfg,
+        template["sensor_subject"],
+        template["sensor_body"].format(
+            date=date_str,
+            voltage=voltage_str,
+        ),
         ntp_ok=ntp_ok,
     )
 
 
-def send_alive_mail(config):
+def send_alive_mail(
+    mail_cfg,
+    language=configuration.DEFAULT_LANGUAGE,
+    legacy_alive_day=None,
+):
+    template = _TEMPLATES[language]
     state = configuration.load_state()
     dt = RTC().datetime()
     today_date = f"{dt[0]:04d}-{dt[1]:02d}-{dt[2]:02d}"
@@ -122,19 +193,16 @@ def send_alive_mail(config):
     if "lastAliveMailDate" in state:
         already_sent = state["lastAliveMailDate"] == today_date
     else:
-        fallback_day = (
-            config.get("lastAliveMailDay") if isinstance(config, dict) else None
-        )
-        legacy_day = state.get("lastAliveMailDay", fallback_day)
+        legacy_day = state.get("lastAliveMailDay", legacy_alive_day)
         already_sent = legacy_day == dt[2]
 
     if already_sent:
         return False
 
     if send_mail(
-        config,
-        "Klimaanlage: Still Alive",
-        "Der Raspberry Pi Pico W funktioniert noch",
+        mail_cfg,
+        template["alive_subject"],
+        template["alive_body"],
         ntp_ok=True,
     ):
         state["lastAliveMailDate"] = today_date
@@ -143,17 +211,52 @@ def send_alive_mail(config):
     return False
 
 
-def send_alert_if_needed(config, distance_cm, voltage_v, critical_distance_cm, ntp_ok=True):
+def send_alert_if_needed(
+    mail_cfg,
+    distance_cm,
+    voltage_v,
+    critical_distance_cm,
+    ntp_ok=True,
+    send_water_level=True,
+    send_sensor_error=True,
+    language=configuration.DEFAULT_LANGUAGE,
+):
     if distance_cm is not None and distance_cm < critical_distance_cm:
-        send_water_level_mail(config, voltage_v, distance_cm, ntp_ok=ntp_ok)
+        if send_water_level:
+            send_water_level_mail(
+                mail_cfg,
+                voltage_v,
+                distance_cm,
+                ntp_ok=ntp_ok,
+                language=language,
+            )
+        else:
+            print("Skip water level mail (disabled)")
     elif distance_cm is None:
-        send_sensor_error_mail(config, voltage_v, ntp_ok=ntp_ok)
+        if send_sensor_error:
+            send_sensor_error_mail(
+                mail_cfg,
+                voltage_v,
+                ntp_ok=ntp_ok,
+                language=language,
+            )
+        else:
+            print("Skip sensor error mail (disabled)")
     else:
         print("Skip water level mail")
 
 
-def send_alive_if_synced(config, ntp_ok):
-    if ntp_ok:
-        send_alive_mail(config)
+def send_alive_if_synced(
+    mail_cfg,
+    ntp_ok,
+    language=configuration.DEFAULT_LANGUAGE,
+    legacy_alive_day=None,
+):
+    if ntp_ok is True:
+        send_alive_mail(
+            mail_cfg,
+            language=language,
+            legacy_alive_day=legacy_alive_day,
+        )
     else:
         print("Skip alive mail (NTP sync failed)")

@@ -1,7 +1,3 @@
-import requests
-
-import configuration
-
 REQUEST_TIMEOUT_S = 10
 
 SENSOR_CONFIG = {
@@ -19,6 +15,8 @@ SENSOR_CONFIG = {
 
 
 def _post_json(endpoint, headers, payload):
+    import requests
+
     response = None
     try:
         try:
@@ -50,11 +48,8 @@ def _post_json(endpoint, headers, payload):
                 pass
 
 
-def send_states(config, distance_cm, voltage_v, voltage_attributes=None):
-    try:
-        ha_cfg = configuration.parse_homeassistant_config(config)
-    except ValueError as exc:
-        print("Invalid Home Assistant config:", exc)
+def send_states(ha_cfg, states):
+    if not states:
         return
 
     base_url = ha_cfg.url.rstrip("/")
@@ -63,20 +58,15 @@ def send_states(config, distance_cm, voltage_v, voltage_attributes=None):
         "Content-Type": "application/json",
     }
 
-    values = {
-        "distance": "unavailable" if distance_cm is None else distance_cm,
-        "voltage": voltage_v,
-    }
-
-    for name, base_attrs in SENSOR_CONFIG.items():
-        attrs = dict(base_attrs)
-        if name == "voltage" and voltage_attributes:
-            attrs.update(voltage_attributes)
+    for name, (value, extra_attributes) in states.items():
+        attrs = dict(SENSOR_CONFIG[name])
+        if extra_attributes:
+            attrs.update(extra_attributes)
 
         endpoint = f"{base_url}/states/sensor.rpi_pico_{name}"
         payload = {
-            "state": values[name],
+            "state": value,
             "attributes": attrs,
         }
-        print("Posting to", endpoint, ":", values[name])
+        print("Posting to", endpoint, ":", value)
         _post_json(endpoint, headers, payload)

@@ -42,7 +42,9 @@ class WifiRadio:
                 consecutive_errors = 0
             print("Waiting for wifi connection ...", status)
             if self._led is not None:
-                self._led.blink(BLINK_INTERVAL_MS, BLINK_INTERVAL_MS, 1)
+                with self._led:
+                    sleep_ms(BLINK_INTERVAL_MS)
+                sleep_ms(BLINK_INTERVAL_MS)
             else:
                 sleep_ms(BLINK_INTERVAL_MS * 2)
 
@@ -54,7 +56,12 @@ class WifiRadio:
         print("Failed to connect to wifi, status:", self._wlan.status())
         return False
 
-    def shutdown(self):
+    def shutdown(self, deinit=True):
+        cyw43_touched = self._wlan is not None or (
+            self._led is not None and self._led.is_initialized
+        )
+        if not cyw43_touched:
+            return
         try:
             iface = (
                 self._wlan
@@ -73,11 +80,12 @@ class WifiRadio:
                 print("Wi-Fi deactivate error:", exc)
             sleep_ms(DEACTIVATE_DELAY_MS)
 
-            try:
-                iface.deinit()
-            except Exception as exc:
-                print("Wi-Fi deinit error:", exc)
-            sleep_ms(DEINIT_DELAY_MS)
+            if deinit:
+                try:
+                    iface.deinit()
+                except Exception as exc:
+                    print("Wi-Fi deinit error:", exc)
+                sleep_ms(DEINIT_DELAY_MS)
         except Exception as exc:
             print("Wi-Fi shutdown error:", exc)
         finally:

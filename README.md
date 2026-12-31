@@ -83,7 +83,6 @@ The `features` object supports the following flags.
 | Key | Effect when `false` |
 | :--- | :--- |
 | `led` | Does not drive the onboard LED and does not wake `CYW43439` for blink signals. |
-| `bootsel_check` | Skips the 5-second BOOTSEL window during normal cycles. |
 | `voltage` | Skips the `VSYS` measurement, omits `sensor.rpi_pico_voltage` and its `diagnostics` attributes, and writes `disabled` (or `deaktiviert` in German) in alert emails. |
 | `distance` | Skips the HC-SR04 measurement, omits `sensor.rpi_pico_distance`, and disables distance alert emails. |
 | `ntp` | Skips NTP synchronization, omits `ntp_ok` from diagnostics, writes `disabled` (or `deaktiviert` in German) for the date in alert emails, and skips `alive_mail`. |
@@ -99,11 +98,10 @@ When all network features are disabled, `config.json` does not need a `wifi` sec
 
 ### Operation and maintenance
 
-- **Autostart.** MicroPython runs `main.py` automatically when the Pico W powers on.
-- **Maintenance stop with BOOTSEL.** At the start of each cycle, the onboard LED blinks twice and then stays lit for 5 seconds. Hold the **BOOTSEL** button during this window to halt execution before Wi-Fi and `deepsleep` so you can access the filesystem in **Thonny**.
-- **Warning for `bootsel_check: false` with `deepsleep: true`.** Setting `bootsel_check` to `false` while `deepsleep` is `true` can prevent interrupting the Pico W over USB or **Thonny** because `deepsleep()` drops the USB connection at the end of each cycle. Recovering the device in that state may require reflashing it with `flash_nuke.uf2`.
-- **Configuration error signal.** If `config.json`, `features`, `language`, or a required `wifi` section fails validation, the LED blinks five times (unless `features.led` is `false` after `features` loads). The BOOTSEL recovery window then runs before sleep.
-- **USB connection during `deepsleep`.** Calling `deepsleep()` disconnects USB on the RP2040 and resets the board after the sleep interval. Use the BOOTSEL window after reset or set `features.deepsleep` to `false` while debugging over USB.
+- **Autostart.** MicroPython runs `main.py` when the Pico W powers on or wakes from `deepsleep()`.
+- **Automatic USB host detection.** Before importing `app.py`, `main.py` checks `WATCHDOG_SCRATCH0` for the `deepsleep()` wake marker that `app.py` writes before sleeping. On a `deepsleep()` wake-up, `main.py` clears the marker and starts `app.run()` with 0 ms delay. On any other boot or reset (power-on, `Ctrl-D`, or `machine.reset()`), `main.py` reads the RP2040 USB registers `SIE_STATUS` and `ADDR_ENDP` for up to 2.5 seconds. If a PC enumerates the board, `main.py` skips `app.run()` and drops to the MicroPython REPL so you can edit files in **Thonny**. USB power banks and Micro-USB batteries do not enumerate as a USB host, so `app.run()` starts normally on battery power.
+- **Running the app on a PC.** While plugged into a PC, start `app.py` directly in **Thonny** or run `import app; app.run()` in the MicroPython REPL. Calling `deepsleep()` disconnects USB on the RP2040 and resets the board after the sleep interval. If you want the USB connection to stay active between cycles, set `features.deepsleep` to `false`.
+- **Configuration error signal.** If `config.json`, `features`, `language`, or a required `wifi` section fails validation, the LED blinks five times and the board enters sleep. When `features.led` is `false` after `features` loads, the firmware skips the blink. To fix `config.json`, disconnect the battery and plug the Pico W into a PC to reach the REPL.
 
 ### Third-party code
 
@@ -196,7 +194,6 @@ Das Objekt `features` unterstützt die folgenden Schalter.
 | Schlüssel | Wirkung bei `false` |
 | :--- | :--- |
 | `led` | Steuert die Onboard-LED nicht an und weckt `CYW43439` nicht für Blinksignale. |
-| `bootsel_check` | Überspringt das 5-Sekunden-BOOTSEL-Fenster im regulären Zyklus. |
 | `voltage` | Überspringt die `VSYS`-Messung, lässt `sensor.rpi_pico_voltage` samt `diagnostics`-Attributen aus und schreibt `deaktiviert` (auf Englisch `disabled`) in Warn-E-Mails. |
 | `distance` | Überspringt die HC-SR04-Messung, lässt `sensor.rpi_pico_distance` aus und deaktiviert Abstands-Warnmails. |
 | `ntp` | Überspringt die NTP-Synchronisation, lässt `ntp_ok` in den Diagnosedaten aus, schreibt `deaktiviert` (auf Englisch `disabled`) als Datum in Warn-E-Mails und überspringt `alive_mail`. |
@@ -212,11 +209,10 @@ Sind alle Netzwerkfunktionen deaktiviert, benötigt `config.json` keinen `wifi`-
 
 ### Betrieb und Wartung
 
-- **Autostart.** Beim Einschalten führt MicroPython automatisch `main.py` aus.
-- **Wartungs-Stopp über BOOTSEL.** Zu Beginn jedes Zyklus blinkt die Onboard-LED zweimal kurz und leuchtet dann 5 Sekunden dauerhaft. Halte in diesem Zeitfenster die **BOOTSEL**-Taste gedrückt, um das Programm vor WLAN und `deepsleep` anzuhalten und per **Thonny** auf das Dateisystem zuzugreifen.
-- **Warnung zu `bootsel_check: false` mit `deepsleep: true`.** Ist `bootsel_check` deaktiviert während `deepsleep` aktiv ist, lässt sich der Pico W eventuell nicht mehr über USB oder **Thonny** unterbrechen, weil `deepsleep()` am Zyklusende die USB-Verbindung trennt. Zur Wiederherstellung muss das Board dann möglicherweise mit `flash_nuke.uf2` zurückgesetzt werden.
-- **Fehlersignal bei defekter Konfiguration.** Schlägt das Laden von `config.json`, `features`, `language` oder einem benötigten `wifi`-Abschnitt fehl, blinkt die LED fünfmal schnell (außer `features.led` ist nach dem Laden von `features` auf `false` gesetzt). Danach läuft zur Wiederherstellung das BOOTSEL-Fenster vor dem Schlafen.
-- **USB-Verbindung bei `deepsleep`.** Sobald `deepsleep()` greift, trennt der RP2040 die USB-Verbindung und startet nach Ablauf des Intervalls neu. Nutze zum Debuggen am PC das BOOTSEL-Fenster nach dem Reset oder setze `features.deepsleep` auf `false`.
+- **Autostart.** Beim Einschalten oder nach dem Aufwachen aus `deepsleep()` führt MicroPython `main.py` aus.
+- **Automatische USB-Host-Erkennung.** Vor dem Import von `app.py` prüft `main.py` das Register `WATCHDOG_SCRATCH0` auf den `deepsleep()`-Marker, den `app.py` vor dem Schlafen setzt. Nach dem Aufwachen aus `deepsleep()` löscht `main.py` den Marker und startet `app.run()` mit 0 ms Verzögerung. Bei jedem anderen Start oder Reset (Einschalten, `Ctrl-D` oder `machine.reset()`) liest `main.py` bis zu 2,5 Sekunden lang die RP2040-USB-Register `SIE_STATUS` und `ADDR_ENDP`. Erkennt ein PC das Board, überspringt `main.py` den Aufruf `app.run()` und landet in der MicroPython-REPL, sodass du Dateien in **Thonny** bearbeiten kannst. USB-Powerbanks und Micro-USB-Akkus melden sich nicht als USB-Host an, weshalb `app.run()` im Akkubetrieb normal startet.
+- **Ausführung am PC.** Wenn der Pico W am PC steckt, starte `app.py` direkt in **Thonny** oder führe `import app; app.run()` in der MicroPython-REPL aus. Der Aufruf `deepsleep()` trennt die USB-Verbindung auf dem RP2040 und startet das Board nach dem Schlafintervall neu. Wenn die USB-Verbindung zwischen den Zyklen aktiv bleiben soll, setze `features.deepsleep` auf `false`.
+- **Fehlersignal bei defekter Konfiguration.** Schlägt die Prüfung von `config.json`, `features`, `language` oder einem benötigten `wifi`-Abschnitt fehl, blinkt die LED fünfmal schnell und das Board geht in den Schlafmodus. Ist `features.led` nach dem Laden von `features` auf `false` gesetzt, entfällt das Blinken. Um `config.json` zu korrigieren, trenne den Akku und stecke den Pico W an einen PC, um die REPL zu erreichen.
 
 ### Drittanbieter-Code
 

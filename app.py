@@ -1,10 +1,8 @@
 import gc
-import sys
 from time import sleep_ms, ticks_diff, ticks_ms
 
-from machine import ADC, Pin, deepsleep, reset_cause
+from machine import ADC, Pin, deepsleep, mem32, reset_cause
 import ntptime
-import rp2
 
 import configuration
 import homeassistant
@@ -26,11 +24,6 @@ ADC_MAX_VALUE = 65535
 ADC_REF_VOLTAGE = 3.3
 VSYS_DIVIDER_RATIO = 3.0
 
-BOOTSEL_CHECKS = 10
-BOOTSEL_POLL_MS = 500
-BOOTSEL_BLINK_MS = 100
-BOOTSEL_BLINK_COUNT = 2
-
 CONFIG_ERROR_BLINK_MS = 100
 CONFIG_ERROR_BLINK_COUNT = 5
 
@@ -39,6 +32,9 @@ NTP_RETRIES = 2
 NTP_RETRY_DELAY_MS = 500
 
 WIFI_SETTLE_MS = 100
+
+WATCHDOG_SCRATCH0_REG = 0x4005800C
+DEEPSLEEP_WAKE_MAGIC = 0x5049434F
 
 
 def read_vsys_voltage():
@@ -61,17 +57,6 @@ def read_vsys_voltage():
                 pull=Pin.PULL_DOWN,
                 alt=CYW43_SPI_ALT,
             )
-
-
-def check_bootsel_button(status_led):
-    status_led.blink(BOOTSEL_BLINK_MS, BOOTSEL_BLINK_MS, BOOTSEL_BLINK_COUNT)
-
-    with status_led:
-        for _ in range(BOOTSEL_CHECKS):
-            if rp2.bootsel_button() == 1:
-                print("bootsel pressed => system halt")
-                sys.exit()
-            sleep_ms(BOOTSEL_POLL_MS)
 
 
 def sync_ntp_time(retries=NTP_RETRIES):
@@ -105,7 +90,6 @@ def _handle_config_error(exc, status_led):
         CONFIG_ERROR_BLINK_MS,
         CONFIG_ERROR_BLINK_COUNT,
     )
-    check_bootsel_button(status_led)
 
 
 def run_cycle(sleep_interval_ms=SLEEP_INTERVAL_MS, distance_sensor=None):
@@ -165,8 +149,6 @@ def run_cycle(sleep_interval_ms=SLEEP_INTERVAL_MS, distance_sensor=None):
                 print("Invalid Home Assistant config:", exc)
 
         voltage_v = read_vsys_voltage() if features.voltage else None
-        if features.bootsel_check:
-            check_bootsel_button(status_led)
 
         if features.distance:
             sensor = (
@@ -269,6 +251,7 @@ def run_cycle(sleep_interval_ms=SLEEP_INTERVAL_MS, distance_sensor=None):
             elapsed_ms = ticks_diff(ticks_ms(), start_ms)
             remaining_ms = max(MIN_SLEEP_MS, sleep_interval_ms - elapsed_ms)
             if features.deepsleep:
+                mem32[WATCHDOG_SCRATCH0_REG] = DEEPSLEEP_WAKE_MAGIC
                 deepsleep(remaining_ms)
             else:
                 sleep_ms(remaining_ms)

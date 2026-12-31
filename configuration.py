@@ -20,7 +20,6 @@ _MAIL_REQUIRED_FIELDS = (
 _HOMEASSISTANT_FIELDS = ("url", "token")
 _FEATURE_FIELDS = (
     "led",
-    "bootsel_check",
     "voltage",
     "distance",
     "ntp",

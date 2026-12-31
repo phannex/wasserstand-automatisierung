@@ -20,7 +20,6 @@
   },
   "features": {
     "led": true,
-    "bootsel_check": true,
     "voltage": true,
     "distance": true,
     "ntp": true,

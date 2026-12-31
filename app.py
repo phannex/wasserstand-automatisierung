@@ -179,7 +179,11 @@ def run_cycle(sleep_interval_ms=SLEEP_INTERVAL_MS, distance_sensor=None):
         connect_now = ha_ready or alert_needed or alive_ready
 
         if connect_now:
-            if radio.connect(wifi_cfg.ssid, wifi_cfg.password):
+            if radio.connect(
+                wifi_cfg.ssid,
+                wifi_cfg.password,
+                country=wifi_cfg.country,
+            ):
                 sleep_ms(WIFI_SETTLE_MS)
                 needs_ntp = features.ntp and (
                     alert_needed

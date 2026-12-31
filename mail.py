@@ -21,16 +21,17 @@ _MONTHS = (
 
 _TEMPLATES = {
     "de": {
+        "default_prefix": "Wasserstandssensor",
         "date_unknown": "unbekannt (NTP fehlgeschlagen)",
         "disabled": "deaktiviert",
-        "water_subject": "Klimaanlage: Der Wasserstand erreicht einen kritischen Punkt",
+        "water_subject": "Der Wasserstand erreicht einen kritischen Punkt",
         "water_body": (
             "\nAktueller Abstand: {distance} cm\n"
             "Datum: {date}\n"
             "Spannung: {voltage}\n"
             "        "
         ),
-        "sensor_subject": "Klimaanlage: Sensorfehler - Abstandsmessung fehlgeschlagen",
+        "sensor_subject": "Sensorfehler - Abstandsmessung fehlgeschlagen",
         "sensor_body": (
             "\nDer Ultraschallsensor hat keinen gültigen Abstand gemessen.\n"
             "Mögliche Ursache: Sensor defekt oder Wasserstand im Nahbereich / Überlauf.\n"
@@ -38,26 +39,27 @@ _TEMPLATES = {
             "Spannung: {voltage}\n"
             "        "
         ),
-        "alive_subject": "Klimaanlage: Still Alive",
+        "alive_subject": "Still Alive",
         "alive_body": "Der Raspberry Pi Pico W funktioniert noch",
     },
     "en": {
+        "default_prefix": "Water Level Sensor",
         "date_unknown": "unknown (NTP failed)",
         "disabled": "disabled",
-        "water_subject": "Air conditioner: Water level reached a critical point",
+        "water_subject": "Water level reached a critical point",
         "water_body": (
             "\nCurrent distance: {distance} cm\n"
             "Date: {date}\n"
             "Voltage: {voltage}\n"
         ),
-        "sensor_subject": "Air conditioner: Sensor error - distance measurement failed",
+        "sensor_subject": "Sensor error - distance measurement failed",
         "sensor_body": (
             "\nThe ultrasonic sensor did not return a valid distance reading.\n"
             "Possible cause: sensor fault or water level inside the blind zone / overflow.\n"
             "Date: {date}\n"
             "Voltage: {voltage}\n"
         ),
-        "alive_subject": "Air conditioner: Still Alive",
+        "alive_subject": "Still Alive",
         "alive_body": "The Raspberry Pi Pico W is still running",
     },
 }
@@ -80,6 +82,11 @@ def _format_body_date(ntp_ok, template):
 
 def _format_voltage(voltage, template):
     return f"{voltage} V" if voltage is not None else template["disabled"]
+
+
+def _format_subject(template, key, mail_cfg):
+    prefix = mail_cfg.subject_prefix or template["default_prefix"]
+    return f"{prefix}: {template[key]}"
 
 
 def _extract_address(addr):
@@ -149,7 +156,7 @@ def send_water_level_mail(
 
     return send_mail(
         mail_cfg,
-        template["water_subject"],
+        _format_subject(template, "water_subject", mail_cfg),
         template["water_body"].format(
             distance=distance,
             date=date_str,
@@ -171,7 +178,7 @@ def send_sensor_error_mail(
 
     return send_mail(
         mail_cfg,
-        template["sensor_subject"],
+        _format_subject(template, "sensor_subject", mail_cfg),
         template["sensor_body"].format(
             date=date_str,
             voltage=voltage_str,
@@ -201,7 +208,7 @@ def send_alive_mail(
 
     if send_mail(
         mail_cfg,
-        template["alive_subject"],
+        _format_subject(template, "alive_subject", mail_cfg),
         template["alive_body"],
         ntp_ok=True,
     ):

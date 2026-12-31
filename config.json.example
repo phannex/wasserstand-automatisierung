@@ -2,7 +2,8 @@
   "language": "de",
   "wifi": {
     "ssid": "YOUR_WIFI_SSID",
-    "password": "YOUR_WIFI_PASSWORD"
+    "password": "YOUR_WIFI_PASSWORD",
+    "country": ""
   },
   "mail": {
     "server": "smtp.example.com",
@@ -12,7 +13,8 @@
     "password": "YOUR_SMTP_PASSWORD",
     "recipient": "recipient@example.com",
     "sender": "pico@example.com",
-    "ca_cert": ""
+    "ca_cert": "",
+    "subject_prefix": ""
   },
   "homeassistant": {
     "url": "http://homeassistant.local:8123/api/",

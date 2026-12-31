@@ -3,7 +3,6 @@ from time import sleep_ms
 import network
 import rp2
 
-COUNTRY_CODE = "DE"
 LINK_UP = 3
 DEFAULT_TIMEOUT_S = 40
 MAX_CONSECUTIVE_ERRORS = 3
@@ -18,11 +17,12 @@ class WifiRadio:
         self._wlan = None
         self._led = status_led
 
-    def connect(self, ssid, password, timeout_s=DEFAULT_TIMEOUT_S):
-        try:
-            rp2.country(COUNTRY_CODE)
-        except Exception:
-            pass
+    def connect(self, ssid, password, timeout_s=DEFAULT_TIMEOUT_S, country=None):
+        if country:
+            try:
+                rp2.country(country)
+            except Exception:
+                pass
 
         self._wlan = network.WLAN(network.STA_IF)
         self._wlan.active(True)

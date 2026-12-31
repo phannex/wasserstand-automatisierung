@@ -32,8 +32,10 @@ _FEATURE_FIELDS = (
     "deepsleep",
 )
 
-WifiConfig = namedtuple("WifiConfig", _WIFI_FIELDS)
-MailConfig = namedtuple("MailConfig", _MAIL_REQUIRED_FIELDS + ("ca_cert",))
+WifiConfig = namedtuple("WifiConfig", _WIFI_FIELDS + ("country",))
+MailConfig = namedtuple(
+    "MailConfig", _MAIL_REQUIRED_FIELDS + ("ca_cert", "subject_prefix")
+)
 HomeAssistantConfig = namedtuple("HomeAssistantConfig", _HOMEASSISTANT_FIELDS)
 FeaturesConfig = namedtuple("FeaturesConfig", _FEATURE_FIELDS)
 DEFAULT_FEATURES = FeaturesConfig(*(True for _ in _FEATURE_FIELDS))
@@ -72,7 +74,24 @@ def parse_language(config):
 
 def parse_wifi_config(config):
     section = _require_section(config, "wifi", _WIFI_FIELDS)
-    return WifiConfig(*(section[key] for key in _WIFI_FIELDS))
+    raw_country = section.get("country")
+    if raw_country is None:
+        country = None
+    else:
+        if not isinstance(raw_country, str):
+            raise ValueError("Invalid config key 'wifi.country'")
+        normalized = raw_country.strip().upper()
+        if not normalized:
+            country = None
+        elif len(normalized) == 2 and all(
+            "A" <= ch <= "Z" for ch in normalized
+        ):
+            country = normalized
+        else:
+            raise ValueError("Invalid config key 'wifi.country'")
+    values = [section[key] for key in _WIFI_FIELDS]
+    values.append(country)
+    return WifiConfig(*values)
 
 
 def parse_mail_config(config):
@@ -83,8 +102,20 @@ def parse_mail_config(config):
     if not isinstance(section["ssl"], bool):
         raise ValueError("Invalid config key 'mail.ssl'")
     ca_cert = section.get("ca_cert") or None
+    raw_prefix = section.get("subject_prefix")
+    if raw_prefix is None:
+        subject_prefix = None
+    else:
+        if (
+            not isinstance(raw_prefix, str)
+            or "\r" in raw_prefix
+            or "\n" in raw_prefix
+        ):
+            raise ValueError("Invalid config key 'mail.subject_prefix'")
+        subject_prefix = raw_prefix.strip() or None
     values = [section[key] for key in _MAIL_REQUIRED_FIELDS]
     values.append(ca_cert)
+    values.append(subject_prefix)
     return MailConfig(*values)
 
 

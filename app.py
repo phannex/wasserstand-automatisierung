@@ -1,142 +1,183 @@
 import gc
 import sys
-from machine import ADC, Pin, deepsleep, reset_cause
 from time import sleep_ms, ticks_diff, ticks_ms
+
+from machine import ADC, Pin, deepsleep, reset_cause
 import ntptime
 import rp2
 
 import configuration
 import homeassistant
-import led
+from led import StatusLed
 import mail
-import sensor
-import wifi
+from sensor import UltrasonicSensor
+from wifi import WifiRadio
 
 SLEEP_INTERVAL_MS = 10 * 60 * 1000
+MIN_SLEEP_MS = 1000
+CRITICAL_DISTANCE_CM = 5
+
+VSYS_ADC_PIN = 29
+CYW43_CS_PIN = 25
+CYW43_SPI_ALT = 7
+ADC_SAMPLES = 4
+ADC_SETTLE_MS = 10
+ADC_MAX_VALUE = 65535
+ADC_REF_VOLTAGE = 3.3
+VSYS_DIVIDER_RATIO = 3.0
+
+BOOTSEL_CHECKS = 10
+BOOTSEL_POLL_MS = 500
+BOOTSEL_BLINK_MS = 100
+BOOTSEL_BLINK_COUNT = 2
+
+CONFIG_ERROR_BLINK_MS = 100
+CONFIG_ERROR_BLINK_COUNT = 5
+
+NTP_TIMEOUT_S = 3
+NTP_RETRIES = 2
+NTP_RETRY_DELAY_MS = 500
+
+WIFI_SETTLE_MS = 100
 
 
-def getVoltage():
-    Pin(25, Pin.OUT, value=1)
+def read_vsys_voltage():
+    Pin(CYW43_CS_PIN, Pin.OUT, value=1)
     try:
-        adc = ADC(Pin(29))
-        sleep_ms(10)
+        adc = ADC(Pin(VSYS_ADC_PIN))
+        sleep_ms(ADC_SETTLE_MS)
 
         total = 0
-        for _ in range(4):
+        for _ in range(ADC_SAMPLES):
             total += adc.read_u16()
-        read = total / 4
-        voltage = read * 3.0 * (3.3 / 65535)
-        print("ADC:", read, "/", voltage, "V")
-
-        return voltage
+        reading = total / ADC_SAMPLES
+        voltage_v = reading * VSYS_DIVIDER_RATIO * (ADC_REF_VOLTAGE / ADC_MAX_VALUE)
+        print("ADC:", reading, "/", voltage_v, "V")
+        return voltage_v
     finally:
         if hasattr(Pin, "ALT"):
-            Pin(29).init(mode=Pin.ALT, pull=Pin.PULL_DOWN, alt=7)
+            Pin(VSYS_ADC_PIN).init(
+                mode=Pin.ALT,
+                pull=Pin.PULL_DOWN,
+                alt=CYW43_SPI_ALT,
+            )
 
 
-def checkButton():
-    led.blink(100, 100, 2)
+def check_bootsel_button(status_led):
+    status_led.blink(BOOTSEL_BLINK_MS, BOOTSEL_BLINK_MS, BOOTSEL_BLINK_COUNT)
 
-    led.on()
-    for _ in range(10):
-        if rp2.bootsel_button() == 1:
-            print("bootsel pressed => system halt")
-            led.off()
-            sys.exit()
-        sleep_ms(500)
-    led.off()
+    with status_led:
+        for _ in range(BOOTSEL_CHECKS):
+            if rp2.bootsel_button() == 1:
+                print("bootsel pressed => system halt")
+                sys.exit()
+            sleep_ms(BOOTSEL_POLL_MS)
 
 
-def syncTime(retries=2):
+def sync_ntp_time(retries=NTP_RETRIES):
     try:
-        ntptime.timeout = 3
+        ntptime.timeout = NTP_TIMEOUT_S
     except Exception:
         pass
     for attempt in range(retries):
         try:
             ntptime.settime()
             return True
-        except Exception as e:
-            print("NTP sync failed:", e)
+        except Exception as exc:
+            print("NTP sync failed:", exc)
             if attempt < retries - 1:
-                sleep_ms(500)
+                sleep_ms(NTP_RETRY_DELAY_MS)
     return False
 
 
-def executeCycle(sleepInterval=SLEEP_INTERVAL_MS):
-    t0 = ticks_ms()
+def _run_step(label, status_led, action, *args):
+    with status_led:
+        try:
+            action(*args)
+        except Exception as exc:
+            print(f"{label} error:", exc)
 
-    voltage = getVoltage()
-    checkButton()
+
+def run_cycle(sleep_interval_ms=SLEEP_INTERVAL_MS):
+    start_ms = ticks_ms()
+    status_led = StatusLed()
+    distance_sensor = UltrasonicSensor()
+    radio = WifiRadio(status_led)
+    should_sleep = True
 
     try:
+        voltage_v = read_vsys_voltage()
+        check_bootsel_button(status_led)
+
         try:
-            config = configuration.load()
-        except (OSError, ValueError) as e:
-            print("Could not load config:", e)
-            led.blink(100, 100, 5)
+            config = configuration.load_config()
+            wifi_cfg = configuration.parse_wifi_config(config)
+        except (OSError, ValueError) as exc:
+            print("Could not load config:", exc)
+            status_led.blink(
+                CONFIG_ERROR_BLINK_MS,
+                CONFIG_ERROR_BLINK_MS,
+                CONFIG_ERROR_BLINK_COUNT,
+            )
             return
 
-        distance = sensor.getDistance()
+        distance_cm = distance_sensor.read_distance_cm()
 
-        wifi_cfg = configuration.get_section(config, "wifi", ("ssid", "password"))
-        if wifi.connect(wifi_cfg["ssid"], wifi_cfg["password"]):
-            sleep_ms(100)
-            ntp_ok = syncTime(retries=2)
+        if radio.connect(wifi_cfg.ssid, wifi_cfg.password):
+            sleep_ms(WIFI_SETTLE_MS)
+            ntp_ok = sync_ntp_time()
+            voltage_attributes = {
+                "free_mem_bytes": gc.mem_free(),
+                "reset_cause": reset_cause(),
+                "ntp_ok": ntp_ok,
+            }
 
-            led.on()
-            try:
-                if distance is not None and distance < 5:
-                    mail.sendWaterLevelMail(config, voltage, distance, ntp_ok=ntp_ok)
-                elif distance is None:
-                    mail.sendSensorErrorMail(config, voltage, ntp_ok=ntp_ok)
-                else:
-                    print("Skip water level mail")
-            except Exception as e:
-                print("Alert mail error:", e)
-            finally:
-                led.off()
-
-            led.on()
-            try:
-                homeassistant.sendStates(
-                    config,
-                    distance,
-                    voltage,
-                    free_mem_bytes=gc.mem_free(),
-                    reset_cause=reset_cause(),
-                    ntp_ok=ntp_ok,
-                )
-            except Exception as e:
-                print("Home Assistant error:", e)
-            finally:
-                led.off()
-
-            led.on()
-            try:
-                if ntp_ok:
-                    mail.sendAliveMail(config)
-                else:
-                    print("Skip alive mail (NTP sync failed)")
-            except Exception as e:
-                print("Alive mail error:", e)
-            finally:
-                led.off()
+            _run_step(
+                "Alert mail",
+                status_led,
+                mail.send_alert_if_needed,
+                config,
+                distance_cm,
+                voltage_v,
+                CRITICAL_DISTANCE_CM,
+                ntp_ok,
+            )
+            _run_step(
+                "Home Assistant",
+                status_led,
+                homeassistant.send_states,
+                config,
+                distance_cm,
+                voltage_v,
+                voltage_attributes,
+            )
+            _run_step(
+                "Alive mail",
+                status_led,
+                mail.send_alive_if_synced,
+                config,
+                ntp_ok,
+            )
         else:
             print("Skip network tasks (Wi-Fi not connected)")
-    except Exception as e:
-        print("Cycle error:", e)
+    except SystemExit:
+        should_sleep = False
+        raise
+    except Exception as exc:
+        print("Cycle error:", exc)
     finally:
-        led.off()
-        wifi.disconnect()
-        gc.collect()
-        remaining_ms = max(1000, sleepInterval - ticks_diff(ticks_ms(), t0))
-        deepsleep(remaining_ms)
+        status_led.off()
+        if should_sleep:
+            radio.shutdown()
+            gc.collect()
+            elapsed_ms = ticks_diff(ticks_ms(), start_ms)
+            remaining_ms = max(MIN_SLEEP_MS, sleep_interval_ms - elapsed_ms)
+            deepsleep(remaining_ms)
 
 
-def run(sleepInterval=SLEEP_INTERVAL_MS):
+def run(sleep_interval_ms=SLEEP_INTERVAL_MS):
     while True:
-        executeCycle(sleepInterval)
+        run_cycle(sleep_interval_ms)
 
 
 if __name__ == "__main__":

@@ -105,24 +105,6 @@ When all network features are disabled, `config.json` does not need a `wifi` sec
 - **Configuration error signal.** If `config.json`, `features`, `language`, or a required `wifi` section fails validation, the LED blinks five times (unless `features.led` is `false` after `features` loads). The BOOTSEL recovery window then runs before sleep.
 - **USB connection during `deepsleep`.** Calling `deepsleep()` disconnects USB on the RP2040 and resets the board after the sleep interval. Use the BOOTSEL window after reset or set `features.deepsleep` to `false` while debugging over USB.
 
-### Repository files
-
-The repository contains the following files.
-
-| File | Purpose |
-| :--- | :--- |
-| `main.py` | MicroPython entry point that calls `app.run()`. |
-| `app.py` | Cycle orchestration, `VSYS` measurement, BOOTSEL check, NTP sync, isolated task steps, and sleep handling. |
-| `configuration.py` | Loads and validates `config.json` and reads or writes `state.json` atomically. |
-| `led.py` | `StatusLed` wrapper for `machine.Pin("LED", Pin.OUT)` with context manager support. |
-| `sensor.py` | `UltrasonicSensor` driver for the HC-SR04 using `machine.time_pulse_us()`. |
-| `wifi.py` | `WifiRadio` helper for connecting and shutting down `CYW43439`. |
-| `mail.py` | Formats and sends localized water level, sensor error, and daily status emails. |
-| `umail.py` | Adapted MicroPython SMTP client based on [shawwwn/uMail](https://github.com/shawwwn/uMail). |
-| `homeassistant.py` | Posts sensor states to the Home Assistant REST API with a lazy `requests` import. |
-| `config.json.example` | Configuration template without credentials. |
-| `LICENSE` | MIT License text. |
-
 ### Third-party code
 
 `umail.py` is based on [shawwwn/uMail](https://github.com/shawwwn/uMail) by Shawwwn (MIT License) with the following changes for reliable operation on the Pico W:
@@ -130,10 +112,6 @@ The repository contains the following files.
 - **Resource and error handling.** Adds context manager support (`with umail.SMTP(...) as smtp:`), safe socket cleanup via `close()` on connection or protocol failures, and explicit `OSError` checks instead of `assert` (including a strict `235` check for `AUTH`).
 - **TLS hardening.** Passes SNI (`server_hostname`), supports optional `ca_cert` (file path or PEM data) for `CERT_REQUIRED`, provides an `SSLContext` fallback, detects `STARTTLS` case-insensitively, and aborts `AUTH` when TLS is not active.
 - **SMTP protocol and compatibility.** Adds a line-based parser for multi-line `220-` and `250-` replies, RFC 5321 `EHLO [127.0.0.1]` with a second `EHLO` after `STARTTLS`, CRLF normalization and dot-stuffing in bodies, an `AF_INET` filter in `getaddrinfo()`, and `binascii` with `ubinascii` fallback.
-
-### License
-
-This project uses the MIT License. See [LICENSE](LICENSE) for the full text.
 
 ---
 
@@ -240,24 +218,6 @@ Sind alle Netzwerkfunktionen deaktiviert, benötigt `config.json` keinen `wifi`-
 - **Fehlersignal bei defekter Konfiguration.** Schlägt das Laden von `config.json`, `features`, `language` oder einem benötigten `wifi`-Abschnitt fehl, blinkt die LED fünfmal schnell (außer `features.led` ist nach dem Laden von `features` auf `false` gesetzt). Danach läuft zur Wiederherstellung das BOOTSEL-Fenster vor dem Schlafen.
 - **USB-Verbindung bei `deepsleep`.** Sobald `deepsleep()` greift, trennt der RP2040 die USB-Verbindung und startet nach Ablauf des Intervalls neu. Nutze zum Debuggen am PC das BOOTSEL-Fenster nach dem Reset oder setze `features.deepsleep` auf `false`.
 
-### Dateien im Repository
-
-Das Repository enthält folgende Dateien.
-
-| Datei | Aufgabe |
-| :--- | :--- |
-| `main.py` | Startpunkt für MicroPython, ruft `app.run()` auf. |
-| `app.py` | Zyklussteuerung, `VSYS`-Messung, BOOTSEL-Prüfung, NTP-Sync, isolierte Schritt-Ausführung und Schlafsteuerung. |
-| `configuration.py` | Lädt und prüft `config.json` sowie liest und schreibt `state.json` atomar. |
-| `led.py` | `StatusLed` über `machine.Pin("LED", Pin.OUT)` inklusive Kontextmanager. |
-| `sensor.py` | `UltrasonicSensor` für den HC-SR04 mit `machine.time_pulse_us()`. |
-| `wifi.py` | `WifiRadio` für Verbindungsaufbau und Abschalten des `CYW43439`. |
-| `mail.py` | Formatiert und versendet mehrsprachige Wasserstands-, Sensorfehler- und tägliche Status-Mails. |
-| `umail.py` | Angepasster MicroPython-SMTP-Client auf Basis von [shawwwn/uMail](https://github.com/shawwwn/uMail). |
-| `homeassistant.py` | Sendet Sensorzustände mit verzögertem `requests`-Import an die Home-Assistant-REST-API. |
-| `config.json.example` | Konfigurationsvorlage ohne Zugangsdaten. |
-| `LICENSE` | Text der MIT-Lizenz. |
-
 ### Drittanbieter-Code
 
 `umail.py` basiert auf [shawwwn/uMail](https://github.com/shawwwn/uMail) von Shawwwn (MIT-Lizenz) und enthält folgende Anpassungen für den Dauerbetrieb auf dem Pico W:
@@ -265,7 +225,3 @@ Das Repository enthält folgende Dateien.
 - **Ressourcen- und Fehlerbehandlung.** Ergänzt Kontextmanager (`with umail.SMTP(...) as smtp:`), sicheres Schließen des Sockets über `close()` bei Verbindungs- oder Protokollfehlern sowie explizite `OSError`-Prüfungen statt `assert` (inklusive strenger `235`-Prüfung bei `AUTH`).
 - **TLS-Härtung.** Übergibt SNI (`server_hostname`), unterstützt optionales `ca_cert` (Dateipfad oder PEM-Daten) für `CERT_REQUIRED`, bietet einen `SSLContext`-Fallback, erkennt `STARTTLS` unabhängig von Groß- und Kleinschreibung und bricht `AUTH` ohne aktives TLS ab.
 - **SMTP-Protokoll und Kompatibilität.** Ergänzt einen zeilenbasierten Parser für mehrzeilige `220-`- und `250-`-Antworten, RFC-5321-konformes `EHLO [127.0.0.1]` mit erneutem `EHLO` nach `STARTTLS`, CRLF-Normalisierung und Dot-Stuffing im Body, `AF_INET`-Filter bei `getaddrinfo()` sowie `binascii` mit `ubinascii`-Fallback.
-
-### Lizenz
-
-Dieses Projekt steht unter der MIT-Lizenz. Den vollständigen Text findest du in [LICENSE](LICENSE).

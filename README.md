@@ -66,15 +66,17 @@ Start from [config.json.example](config.json.example) to create `config.json`.
 | Key | Description |
 | :--- | :--- |
 | `language` | Optional email language (`"de"` or `"en"`). Defaults to `"de"`. |
-| `wifi.ssid`, `wifi.password` | Credentials for a 2.4 GHz Wi-Fi network (country code in code is `DE`). Optional when all network features are disabled. |
+| `wifi.ssid`, `wifi.password` | Credentials for a 2.4 GHz Wi-Fi network. Optional when all network features are disabled. |
+| `wifi.country` | Optional two-letter Wi-Fi regulatory country code such as `"DE"` or `"US"`. When omitted or empty, MicroPython uses its default regulatory domain. |
 | `mail.server` | Hostname of the SMTP server. The `mail` section is optional when `features.mail` is `false` or all mail notifications are disabled. |
 | `mail.port` | Integer from `1` to `65535`, typically `465` with `ssl: true` or `587` with `ssl: false` and `STARTTLS`. |
 | `mail.ssl` | Boolean (`true` for implicit TLS, `false` for `STARTTLS`). Login aborts if TLS is not active. |
-| `mail.username`, `mail.password` | SMTP login credentials. |
+| `mail.username`, `mail.password` | SMTP login credentials. Use an app password instead of your primary account password if your mail provider supports one. |
 | `mail.recipient` | Recipient address as a string or a list of strings. |
-| `mail.sender` | Sender address, for example `pico@example.com` or `Air Conditioner <pico@example.com>`. |
-| `mail.ca_cert` | Optional. Leave empty (`""`) for default behavior without CA verification, or provide a PEM file path on the Pico W or inline PEM data to enable `CERT_REQUIRED`. |
-| `homeassistant.url` | Base URL of the Home Assistant REST API, for example `http://homeassistant.local:8123/api/`. The `homeassistant` section is optional when `features.homeassistant` is `false` or both `distance` and `voltage` are `false`. |
+| `mail.sender` | Sender address, for example `pico@example.com` or `Water Level Sensor <pico@example.com>`. |
+| `mail.ca_cert` | Optional. An empty value (`""`) keeps TLS encryption active, skips CA certificate verification, and does not protect against man-in-the-middle attacks. Provide a PEM file path on the Pico W or inline PEM data to enforce `CERT_REQUIRED`. |
+| `mail.subject_prefix` | Optional prefix for alert and status email subjects. Defaults to `"Wasserstandssensor"` when `language` is `"de"` and `"Water Level Sensor"` when `language` is `"en"`. |
+| `homeassistant.url` | Base URL of the Home Assistant REST API, for example `http://homeassistant.local:8123/api/`. Plain `http://` sends the long-lived access token unencrypted over the network. Use `http://` only inside a trusted local network, and use `https://` otherwise. The `homeassistant` section is optional when `features.homeassistant` is `false` or both `distance` and `voltage` are `false`. |
 | `homeassistant.token` | Long-lived access token created in Home Assistant. |
 | `features` | Optional object of boolean flags to disable individual features. Every flag defaults to `true`. Unknown keys or non-boolean values trigger a configuration error. |
 
@@ -95,6 +97,10 @@ The `features` object supports the following flags.
 | `deepsleep` | Intended for USB debugging. Uses `sleep_ms()` instead of `deepsleep()` so USB stays connected, and skips `wlan.deinit()` between cycles. |
 
 When all network features are disabled, `config.json` does not need a `wifi` section and the device never connects to Wi-Fi. When only distance alert emails are enabled, the Pico W connects to Wi-Fi only during cycles that trigger an alert.
+
+**Credentials and security.** `config.json` stores your Wi-Fi, SMTP, and Home Assistant credentials in plain text on the Pico W flash storage. `.gitignore` excludes `config.json` locally. Do not commit `config.json` to forks or public repositories.
+
+**Customization.** To change the 10-minute cycle interval (`SLEEP_INTERVAL_MS`) or the 5 cm alert threshold (`CRITICAL_DISTANCE_CM`), edit the constants in `app.py`. To change email wording, edit `_TEMPLATES` in `mail.py`.
 
 ### Operation and maintenance
 
@@ -177,15 +183,17 @@ Nutze [config.json.example](config.json.example) als Vorlage für `config.json`.
 | Schlüssel | Beschreibung |
 | :--- | :--- |
 | `language` | Optionale E-Mail-Sprache (`"de"` oder `"en"`). Standardwert ist `"de"`. |
-| `wifi.ssid`, `wifi.password` | Zugangsdaten für dein 2,4-GHz-WLAN (Ländercode im Code ist `DE`). Optional, wenn alle Netzwerkfunktionen deaktiviert sind. |
+| `wifi.ssid`, `wifi.password` | Zugangsdaten für dein 2,4-GHz-WLAN. Optional, wenn alle Netzwerkfunktionen deaktiviert sind. |
+| `wifi.country` | Optionaler zweistelliger WLAN-Ländercode wie `"DE"` oder `"US"`. Ohne Angabe oder bei leerem Wert nutzt MicroPython die Standard-Regulierungsdomäne. |
 | `mail.server` | Hostname des SMTP-Servers. Der Abschnitt `mail` ist optional, wenn `features.mail` auf `false` steht oder alle Mail-Benachrichtigungen deaktiviert sind. |
 | `mail.port` | Ganzzahl von `1` bis `65535`, typischerweise `465` bei `ssl: true` oder `587` bei `ssl: false` mit `STARTTLS`. |
 | `mail.ssl` | Wahrheitswert (`true` für direktes TLS, `false` für `STARTTLS`). Ohne aktive TLS-Verbindung bricht die Anmeldung ab. |
-| `mail.username`, `mail.password` | SMTP-Zugangsdaten. |
+| `mail.username`, `mail.password` | SMTP-Zugangsdaten. Nutze ein App-Passwort statt deines Hauptpassworts, wenn dein Mail-Anbieter diese Option bietet. |
 | `mail.recipient` | Empfängeradresse als Zeichenkette oder Liste von Zeichenketten. |
-| `mail.sender` | Absenderadresse, zum Beispiel `pico@example.com` oder `Klimaanlage <pico@example.com>`. |
-| `mail.ca_cert` | Optional. Leer lassen (`""`) für Standardverhalten ohne CA-Prüfung, oder einen PEM-Dateipfad auf dem Pico W beziehungsweise PEM-Inhalt angeben, um `CERT_REQUIRED` zu aktivieren. |
-| `homeassistant.url` | Basis-URL der Home-Assistant-REST-API, zum Beispiel `http://homeassistant.local:8123/api/`. Der Abschnitt `homeassistant` ist optional, wenn `features.homeassistant` auf `false` steht oder sowohl `distance` als auch `voltage` deaktiviert sind. |
+| `mail.sender` | Absenderadresse, zum Beispiel `pico@example.com` oder `Wasserstandssensor <pico@example.com>`. |
+| `mail.ca_cert` | Optional. Ein leerer Wert (`""`) hält die TLS-Verschlüsselung aktiv, überspringt aber die Prüfung des CA-Zertifikats und schützt nicht vor Man-in-the-Middle-Angriffen. Gib einen PEM-Dateipfad auf dem Pico W oder PEM-Daten direkt an, um `CERT_REQUIRED` zu erzwingen. |
+| `mail.subject_prefix` | Optionales Präfix für den Betreff von Warn- und Status-E-Mails. Standardwert ist `"Wasserstandssensor"` bei `"de"` und `"Water Level Sensor"` bei `"en"`. |
+| `homeassistant.url` | Basis-URL der Home-Assistant-REST-API, zum Beispiel `http://homeassistant.local:8123/api/`. Über `http://` wird das langlebige Zugriffstoken unverschlüsselt im Netzwerk übertragen. Nutze `http://` nur in einem vertrauenswürdigen lokalen Netzwerk und verwende sonst `https://`. Der Abschnitt `homeassistant` ist optional, wenn `features.homeassistant` auf `false` steht oder sowohl `distance` als auch `voltage` deaktiviert sind. |
 | `homeassistant.token` | Langlebiges Zugriffstoken aus Home Assistant. |
 | `features` | Optionales Objekt mit booleschen Schaltern zum Deaktivieren einzelner Funktionen. Jeder Schalter ist standardmäßig `true`. Unbekannte Schlüssel oder nicht-boolesche Werte lösen einen Konfigurationsfehler aus. |
 
@@ -206,6 +214,10 @@ Das Objekt `features` unterstützt die folgenden Schalter.
 | `deepsleep` | Gedacht für USB-Debugging. Nutzt `sleep_ms()` statt `deepsleep()`, sodass die USB-Verbindung aktiv bleibt, und überspringt `wlan.deinit()` zwischen den Zyklen. |
 
 Sind alle Netzwerkfunktionen deaktiviert, benötigt `config.json` keinen `wifi`-Abschnitt und der Pico W baut kein WLAN auf. Sind nur Abstands-Warnmails aktiv, verbindet sich der Pico W nur in Zyklen, in denen tatsächlich eine Warnung fällig ist.
+
+**Zugangsdaten und Sicherheit.** `config.json` speichert deine WLAN-, SMTP- und Home-Assistant-Zugangsdaten im Klartext im Flash-Speicher des Pico W. `.gitignore` schließt `config.json` lokal aus. Übertrage `config.json` niemals per Commit in Forks oder öffentliche Repositories.
+
+**Anpassung.** Das 10-Minuten-Intervall (`SLEEP_INTERVAL_MS`) und der 5-cm-Schwellenwert (`CRITICAL_DISTANCE_CM`) stehen als Konstanten in `app.py`. Die Textvorlagen für E-Mails findest du unter `_TEMPLATES` in `mail.py`.
 
 ### Betrieb und Wartung
 
